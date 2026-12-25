@@ -17,6 +17,7 @@ export const LOCALIZED_PAGES = new Set([
   'introduction.md',
   'reference.md',
   'cli.md',
+  'config-sets.md',
   'support.md',
   'faq.md',
   'case-study.md',
@@ -33,6 +34,7 @@ const DOCUMENTATION_PAGES = new Set([
   'introduction.md',
   'reference.md',
   'cli.md',
+  'config-sets.md',
   'support.md',
   'faq.md',
   'case-study.md'
