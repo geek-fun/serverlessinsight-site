@@ -9,9 +9,6 @@ import {parse} from '@vue/compiler-dom'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (path) => readFileSync(resolve(root, path), 'utf8')
 const pricing = JSON.parse(read('docs/.vitepress/theme/pricing-data.json'))
-const documentationExample = read('docs/en/getting-started.md')
-  .match(/A minimal deployable config[\s\S]*?```yaml\n([\s\S]*?)```/)[1]
-  .trimEnd()
 
 function descendants(node, predicate) {
   const result = []
@@ -85,7 +82,10 @@ for (const locale of [
   test(`${locale.language}: copyable example matches the real documentation`, () => {
     const codeWindow = byClass(main, 'si-code-window')[0]
     const code = descendants(codeWindow, (node) => node.tag === 'code')[0]
-    assert.equal(text(code), documentationExample)
+    const guide = read(`docs${locale.prefix}getting-started.md`)
+    const example = guide.match(/```yaml\n([\s\S]*?)```/)
+    assert.ok(example, 'The getting-started guide must include a YAML example')
+    assert.equal(text(code), example[1].trimEnd())
     assert.ok(text(main).includes('npm install -g @geek-fun/serverlessinsight'))
     const copyButtons = descendants(main, (node) => node.tag === 'button' && attribute(node, 'title'))
     assert.equal(copyButtons.length, 2)

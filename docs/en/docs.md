@@ -5,27 +5,34 @@ description: "ServerlessInsight documentation: install the si CLI, define cloud 
 
 # Documentation
 
-ServerlessInsight is an open-source serverless infrastructure-as-code (IaC) tool and application platform. Define functions, API entry points, databases and object storage in `serverlessinsight.yml`, then use the `si` CLI to validate configuration and deploy resources to your own cloud account. Start with the [getting-started guide](/en/getting-started.html), or look up fields in the [configuration reference](/en/reference.html).
+ServerlessInsight is an open-source serverless platform that supports infrastructure as code (IaC). Define functions, APIs, databases and object storage in `serverlessinsight.yml`. Use `si` to check the configuration and deploy to your cloud account.
 
 ## Getting Started
 
-- [Introduction](/en/introduction): core ideas and use cases
-- [Getting Started](/en/getting-started): install the CLI, learn the config model, deploy your first app
-- [Configuration Reference](/en/reference): all resources, fields, and valid values
+- [When to use ServerlessInsight](/en/introduction)
+- [Install the CLI and deploy your first app](/en/getting-started)
+- [Look up resource fields and valid values](/en/reference)
 
 ## Platform Support
 
-- Deployable platforms: **Aliyun · Tencent Cloud · Volcengine**. Switch perspective with the selector at the top of doc pages (Aliyun is the default)
-- Capability matrix, command differences, regions, and credentials: see the [Configuration Reference](/en/reference)
+The selector at the top of the page changes the examples you see. The CLI reads `provider` from your YAML to decide where to deploy.
+
+- [Alibaba Cloud Function Compute (FC)](/en/getting-started.html#aliyun-fc-local) can use an API gateway to route requests to different functions. Test a health check locally to see how the gateway matches a path.
+- [Tencent Cloud SCF](/en/getting-started.html#tencent-scf-local) accepts HTTP requests through a function URL. Use Node.js and curl to check when an order lookup returns 404.
+- [Volcengine veFaaS](/en/reference.html#provider) uses its own runtime identifiers. Check the region and runtime when moving a function from another provider.
+
+> The configuration accepts Huawei Cloud and AWS as provider names, but the CLI cannot deploy to either yet.
 
 ## Reference & Help
 
-- [CLI Reference](/en/cli): all commands and options
-- [FAQ](/en/faq): common questions
-- [Case Studies](/en/case-study): real-world examples
-- [Support](/en/support): how to get help and give feedback
+- [CLI commands and options](/en/cli)
+- [Frequently asked questions](/en/faq)
+- [Sample configurations for functions, gateways and storage](/en/case-study)
+- [Get support or send feedback](/en/support)
 
 ## Minimal Example
+
+This configuration points to a ZIP archive. Follow the [setup guide](/en/getting-started.html) to create the archive and test the function locally. See the [configuration reference](/en/reference.html) for other runtimes.
 
 ```yaml
 version: 0.1.0
@@ -43,5 +50,3 @@ functions:
       handler: index.handler
       path: artifacts/hello-world-api.zip
 ```
-
-> Huawei Cloud and AWS are not deployable yet; they only appear in the provider enum.

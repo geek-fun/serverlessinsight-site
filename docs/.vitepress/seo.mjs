@@ -3,6 +3,7 @@
 // guard the Node-only lookup so the browser gets the default instead of dying.
 const SITE_LINE = typeof process !== 'undefined' && process.env?.SITE_LINE === 'cn' ? 'cn' : 'intl'
 export const SITE_ORIGIN = SITE_LINE === 'cn' ? 'https://www.serverlessinsight.cn' : 'https://www.serverlessinsight.com'
+export const ROBOTS_TXT = `User-agent: *\nAllow: /\n\nSitemap: ${SITE_ORIGIN}/sitemap.xml\n`
 export const SITE_NAME = 'ServerlessInsight'
 export const SOCIAL_IMAGE = '/og.jpg'
 export const DEFAULT_DESCRIPTIONS = {

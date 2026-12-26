@@ -250,7 +250,8 @@ test('Utility pages remain crawlable for noindex processing but expose no canoni
     )
   }
   assert.match(read('dist/robots.txt'), /User-agent: \*\s+Allow: \//)
-  assert.match(read('dist/robots.txt'), /Sitemap: https:\/\/www\.serverlessinsight\.com\/sitemap\.xml/)
+  const sitemaps = read('dist/robots.txt').match(/^Sitemap: .+$/gm)
+  assert.deepEqual(sitemaps, [`Sitemap: ${SITE_ORIGIN}/sitemap.xml`])
 })
 
 test('Descriptions fall back safely when a page has no frontmatter or authored summary', () => {
@@ -275,6 +276,18 @@ test('The renderer receives one authoritative description attribute with its ori
   assert.deepEqual(createSeoHooks().transformHead({description}), [
     ['meta', {name: 'description', content: description}]
   ])
+})
+
+test('Localized heading links keep their fragments out of the accessible name', () => {
+  for (const prefix of ['', 'en/']) {
+    const guide = parse(read(`dist/${prefix}getting-started.html`))
+    for (const id of ['aliyun-fc-local', 'tencent-scf-local']) {
+      const [link] = find(guide, (node) => attr(node, 'class') === 'header-anchor' && attr(node, 'href') === `#${id}`)
+      assert.ok(link, `Missing permalink for ${prefix}${id}`)
+      const label = attr(link, 'aria-label')
+      assert.ok(label && !label.includes('{#'), label)
+    }
+  }
 })
 
 test('All links and fragments on indexable pages resolve to generated files', () => {
@@ -334,6 +347,7 @@ test('The CN line build bakes the domestic origin into every SEO surface', async
   try {
     const cnSeo = await import('../docs/.vitepress/seo.mjs?line=cn')
     assert.equal(cnSeo.SITE_ORIGIN, 'https://www.serverlessinsight.cn')
+    assert.ok(cnSeo.ROBOTS_TXT.includes('Sitemap: https://www.serverlessinsight.cn/sitemap.xml'))
     const cnHooks = cnSeo.createSeoHooks()
     const cnPage = page()
     cnHooks.transformPageData(cnPage)

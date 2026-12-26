@@ -5,27 +5,34 @@ description: "ServerlessInsight 文档：安装 si CLI，使用 serverlessinsigh
 
 # 文档中心
 
-ServerlessInsight 是开源的 Serverless 基础设施即代码（IaC）工具与应用平台。使用 `serverlessinsight.yml` 声明函数、API 入口、数据库和对象存储，再通过 `si` CLI 校验配置，将资源部署到自己的云账号。第一次使用可阅读[快速开始](/getting-started.html)，字段说明见[配置手册](/reference.html)。
+ServerlessInsight 是开源的 Serverless 应用平台，支持用代码管理基础设施（IaC）。在 `serverlessinsight.yml` 里定义函数、API、数据库和对象存储，用 `si` 校验配置，再部署到自己的云账号。
 
 ## 入门
 
-- [介绍](/introduction) — 了解 ServerlessInsight 的核心理念与适用场景
-- [快速开始](/getting-started) — 安装 CLI、理解配置模型并部署第一个应用
-- [配置手册](/reference) — 全部资源、字段与可选值
+- [了解 ServerlessInsight 适合哪些项目](/introduction)
+- [安装 CLI 并部署第一个应用](/getting-started)
+- [查询资源字段和可选值](/reference)
 
 ## 平台支持
 
-- 可部署平台：**阿里云 · 腾讯云 · 火山引擎** —— 文档页面顶部的选择器可切换平台视角（默认阿里云）
-- 能力矩阵、命令差异、地域与凭证见[配置手册](/reference)
+页面顶部的选择器只切换文档示例。部署时，CLI 读取 YAML 中的 `provider` 来确定云厂商。
+
+- [阿里云函数计算 FC](/getting-started.html#aliyun-fc-local) 用 API 网关把不同路径的请求转发给对应函数。你可以在本地测试健康检查接口。
+- [腾讯云 SCF](/getting-started.html#tencent-scf-local) 通过函数 URL 接收请求。用 Node.js 和 curl 调试订单查询接口，看看哪些请求会返回 404。
+- [火山引擎 veFaaS](/reference.html#provider) 有自己的运行时标识。从其他云平台迁移时，先核对地域和运行时。
+
+> 配置允许选择华为云和 AWS，但 CLI 暂不支持向这两个平台部署。
 
 ## 参考与帮助
 
-- [CLI 参考](/cli) — 全部命令与参数
-- [常见问题](/faq) — 使用中的常见疑问
-- [实践案例](/case-study) — 真实场景示例
-- [支持服务](/support) — 获取帮助与反馈渠道
+- [CLI 命令与参数](/cli)
+- [常见问题](/faq)
+- [函数、网关与存储的配置案例](/case-study)
+- [获取支持或反馈问题](/support)
 
 ## 最小示例
+
+这份配置引用了一个 ZIP 文件。[快速开始](/getting-started.html)介绍了如何打包并在本地测试函数。其他运行时的写法见[配置手册](/reference.html)。
 
 ```yaml
 version: 0.1.0
@@ -43,5 +50,3 @@ functions:
       handler: index.handler
       path: artifacts/hello-world-api.zip
 ```
-
-> 华为云与 AWS 暂不可部署，仅出现在供应商枚举中。
