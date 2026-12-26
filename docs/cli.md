@@ -24,6 +24,7 @@ si --version
 | `si diff` | 预览部署变更（不执行、不写状态） |
 | `si deploy` | 部署配置到云供应商 |
 | `si destroy` | 销毁已部署的资源栈 |
+| `si config` | [配置与密钥](/config-sets.html) |
 | `si local` | 本地运行应用进行调试（阿里云 / 腾讯云 / 火山引擎） |
 | `si migrate` | 将旧版本地 / 桶状态一次性迁移到控制台托管 |
 | `si schema` | 导出 IaC 配置的 JSON Schema（draft-07） |

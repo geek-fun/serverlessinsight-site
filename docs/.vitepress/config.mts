@@ -104,7 +104,7 @@ export default defineConfig({
           {text: '功能', link: '/#features'},
           {text: '云支持', link: '/#cloud-support'},
           {text: '定价', link: '/pricing.html'},
-          {text: '文档', link: '/docs.html', activeMatch: '/(docs|introduction|getting-started|reference|cli|support|faq|case-study)(\\.html)?$'},
+          {text: '文档', link: '/docs.html', activeMatch: '/(docs|introduction|getting-started|reference|cli|config-sets|support|faq|case-study)(\\.html)?$'},
         ],
 
         sidebar: [
@@ -115,6 +115,7 @@ export default defineConfig({
               {text: '快速开始', link: '/getting-started.html'},
               {text: '配置手册', link: '/reference.html'},
               {text: '命令行', link: '/cli.html'},
+              {text: '配置与密钥', link: '/config-sets.html'},
               {text: '支持服务', link: '/support.html'},
               {text: '常见问题', link: '/faq.html'},
               {text: '实践案例', link: '/case-study.html'},
@@ -150,7 +151,7 @@ export default defineConfig({
           {text: 'Features', link: '/en/#features'},
           {text: 'Cloud support', link: '/en/#cloud-support'},
           {text: 'Pricing', link: '/en/pricing.html'},
-          {text: 'Docs', link: '/en/docs.html', activeMatch: '/en/(docs|introduction|getting-started|reference|cli|support|faq|case-study)(\\.html)?$'},
+          {text: 'Docs', link: '/en/docs.html', activeMatch: '/en/(docs|introduction|getting-started|reference|cli|config-sets|support|faq|case-study)(\\.html)?$'},
         ],
 
         sidebar: [
@@ -161,6 +162,7 @@ export default defineConfig({
               {text: 'Quick Start', link: '/en/getting-started.html'},
               {text: 'Configuration Reference', link: '/en/reference.html'},
               {text: 'CLI Reference', link: '/en/cli.html'},
+              {text: 'Configuration and Secrets', link: '/en/config-sets.html'},
               {text: 'Support', link: '/en/support.html'},
               {text: 'FAQ', link: '/en/faq.html'},
               {text: 'Case Studies', link: '/en/case-study.html'},

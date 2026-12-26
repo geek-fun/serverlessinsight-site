@@ -24,6 +24,7 @@ si --version
 | `si diff` | Preview deployment changes (no execution, no state writes) |
 | `si deploy` | Deploy the config to a cloud provider |
 | `si destroy` | Destroy the deployed stack |
+| `si config` | [Configuration and Secrets](/en/config-sets.html) |
 | `si local` | Run the app locally for debugging (Aliyun / Tencent / Volcengine) |
 | `si migrate` | One-time migration of legacy local/bucket state to the Console |
 | `si schema` | Export the JSON Schema (draft-07) of the IaC config format |
