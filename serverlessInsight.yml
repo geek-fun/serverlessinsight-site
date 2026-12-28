@@ -12,6 +12,7 @@ service: serverlessinsight-site
 stages:
   prod:
     site_bucket_name: serverlessinsight-site-bucket-prod
+    certificate_id: '29387247'
 
 backend:
   state_manager:
@@ -28,11 +29,11 @@ buckets:
     name: ${stages.site_bucket_name}
     security:
       acl: PUBLIC_READ
-    domain:
-      domain_name: serverlessinsight.com
-      certificate_id: '27507616'
-      protocol: HTTPS
-      www_bind_apex: true
+    domains:
+      - domain_name: serverlessinsight.com
+        certificate_id: ${stages.certificate_id}
+      - domain_name: www.serverlessinsight.com
+        certificate_id: ${stages.certificate_id}
     website:
       code: dist
       index: index.html
