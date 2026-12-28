@@ -181,26 +181,25 @@ Destroy the stack in the given stage.
 ```bash
 si local -s dev
 si local -s dev --debug
-si local --no-watch
 ```
 
 | Option | Description |
 | --- | --- |
 | `-d, --debug` | Enable debug mode |
-| `-w, --watch` | File watch mode, on by default; disable with `--no-watch` |
+| `-w, --watch` | Watch files for changes (enabled by default) |
 
-Serves a local HTTP endpoint on port `4567` (override with the `SI_LOCALSTACK_SERVER_PORT` env var) and needs **no cloud credentials at all**. All three deployable providers ship provider-native local simulation:
+The local HTTP server listens on port `4567` by default and requires no cloud credentials. Set `SI_LOCALSTACK_SERVER_PORT` to use another port.
 
-- **Aliyun FC**: FC Buffer events, context and response translation; timer event simulation
-- **Tencent SCF**: SCF-native invocation context; the HTTP entry simulates the function URL trigger contract si deploys (API-Gateway-compatible event)
-- **Volcengine veFaaS**: veFaaS-native HTTP events and response translation; timers fire with the CloudEvents envelope
+- Alibaba Cloud FC simulates Buffer events, invocation context and timer events. It also converts function responses.
+- Tencent Cloud SCF simulates the invocation context and function URL trigger. The HTTP event format is compatible with API Gateway. Try the [order lookup](/en/getting-started.html#tencent-scf-local) to test both 200 and 404 responses.
+- Volcengine veFaaS simulates HTTP events and converts responses. Timers use the CloudEvents format.
 
-Local routes (Volcengine and the generic shape):
+For Volcengine and the generic simulator, choose a path based on what you want to test.
 
-- `/si_events/<event-key>/<configured-path>` — route a gateway event to the backend function
-- `/si_functions/<function-key>/<path>` — invoke the function's HTTP adapter directly, no deployed trigger required
+- `/si_events/<event-key>/<configured-path>` sends the request through the gateway route to the backend function.
+- `/si_functions/<function-key>/<path>` calls the function's HTTP adapter directly. You can use it without deploying a trigger.
 
-`functions.*.triggers.timer` schedules fire locally against UTC wall-clock (`@every` counts from server start), with the same event shape as the cloud. See the framework repo's Local development doc for the supported subset and runnable samples (Tencent SCF, Volcengine veFaaS).
+The local server fires timers according to `functions.*.triggers.timer` using the same event format as the cloud. The si-cron scheduler uses UTC, and `@every` measures time from server startup. The framework repository’s Local development guide lists supported runtimes and includes runnable examples for Tencent Cloud SCF and Volcengine veFaaS.
 
 ### si schema
 

@@ -181,26 +181,25 @@ si destroy -s dev
 ```bash
 si local -s dev
 si local -s dev --debug
-si local --no-watch
 ```
 
 | 参数 | 说明 |
 | --- | --- |
 | `-d, --debug` | 开启调试模式 |
-| `-w, --watch` | 文件监视模式，默认开启；`--no-watch` 关闭 |
+| `-w, --watch` | 监听文件变化，默认开启 |
 
-在本地 `4567` 端口提供 HTTP 服务（可用环境变量 `SI_LOCALSTACK_SERVER_PORT` 换端口），**无需任何云凭证**。三个可部署平台都提供供应商原生的本地模拟：
+本地 HTTP 服务默认监听 `4567` 端口，无需云凭证。要更换端口，设置环境变量 `SI_LOCALSTACK_SERVER_PORT`。
 
-- **阿里云 FC**：FC Buffer 事件、上下文与响应转换；定时器事件模拟
-- **腾讯云 SCF**：SCF 原生调用上下文，HTTP 入口按 si 部署的函数 URL 触发器契约（网关兼容事件）模拟
-- **火山引擎 veFaaS**：veFaaS 原生 HTTP 事件与响应转换；定时器以 CloudEvents 信封触发
+- 阿里云 FC 模拟 Buffer 事件、调用上下文和定时器事件，并转换函数响应。
+- 腾讯云 SCF 模拟调用上下文和函数 URL 触发器。HTTP 事件兼容 API 网关格式。可以用[订单查询示例](/getting-started.html#tencent-scf-local)测试 200 和 404 两种响应。
+- 火山引擎 veFaaS 模拟 HTTP 事件并转换响应。定时器使用 CloudEvents 格式。
 
-本地路由规则（火山引擎与通用形态）：
+在火山引擎或通用模拟环境中，按测试目的选择路径。
 
-- `/si_events/<event键>/<配置的路径>` — 按网关事件路由到 backend 函数
-- `/si_functions/<函数键>/<路径>` — 直接调用函数的 HTTP 适配器，无需已部署的触发器
+- `/si_events/<event键>/<配置的路径>` 通过网关路由调用后端函数。
+- `/si_functions/<函数键>/<路径>` 直接调用函数的 HTTP 适配器，无需提前部署触发器。
 
-`functions.*.triggers.timer` 会在本地按 si-cron（UTC 墙钟，`@every` 自服务启动起算）真实触发，事件形状与云上一致。运行时可用的本地模拟子集与完整示例（腾讯 SCF、火山 veFaaS）见框架仓库的 Local development 文档。
+本地服务会按 `functions.*.triggers.timer` 的配置触发定时器，事件格式与云上一致。si-cron 使用 UTC 时间，`@every` 从服务启动时开始计时。框架仓库的 Local development 文档列出了本地支持的运行时，并提供腾讯云 SCF 和火山引擎 veFaaS 的完整示例。
 
 ### si schema
 

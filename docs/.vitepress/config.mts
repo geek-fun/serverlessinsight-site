@@ -1,6 +1,8 @@
+import {writeFile} from 'node:fs/promises'
+import {join} from 'node:path'
 import {defineConfig} from 'vitepress'
 import container from 'markdown-it-container'
-import {createSeoHooks, DEFAULT_DESCRIPTIONS, SITE_NAME, SITE_ORIGIN} from './seo.mjs'
+import {createSeoHooks, DEFAULT_DESCRIPTIONS, ROBOTS_TXT, SITE_NAME, SITE_ORIGIN} from './seo.mjs'
 
 const siteOrigin = SITE_ORIGIN;
 const titleZh = SITE_NAME;
@@ -50,6 +52,9 @@ export default defineConfig({
       'import.meta.env.SITE_LINE': JSON.stringify(isCnLine ? 'cn' : 'intl'),
     },
   },
+  async buildEnd({outDir}) {
+    await writeFile(join(outDir, 'robots.txt'), ROBOTS_TXT)
+  },
   sitemap: {
     hostname: siteOrigin,
     transformItems: seo.transformSitemap,
@@ -60,6 +65,14 @@ export default defineConfig({
     // ::: platform <aliyun|tencent|volcengine> ... :::
     // Rendered as a div toggled by the platform selector (see theme/styles/platform.css)
     config(md) {
+      // VitePress uses the raw heading text for a permalink's accessible name.
+      md.core.ruler.before('anchor', 'heading-labels', ({tokens}) => {
+        tokens.forEach((token, index) => {
+          if (token.type !== 'heading_open' || !token.attrGet('id')) return
+          const heading = tokens[index + 1]
+          heading.content = heading.content.replace(/\s+\{#[^}]+\}\s*$/, '')
+        })
+      })
       md.use(container, 'platform', {
         validate: (params: string) => /^platform\s+(aliyun|tencent|volcengine)\s*$/.test(params.trim()),
         render(tokens: any[], idx: number) {

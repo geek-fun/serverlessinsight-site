@@ -1,30 +1,30 @@
 ---
 title: "Getting Started"
-description: "Install ServerlessInsight, configure cloud credentials, write serverlessinsight.yml, validate your configuration and deploy your first serverless application."
+description: "Install the ServerlessInsight CLI, configure Alibaba Cloud FC and an API gateway, or test a Tencent Cloud SCF HTTP function locally with Node.js and curl."
 ---
 
 # Getting Started
 
-This guide walks a complete ServerlessInsight journey: installing the CLI, understanding the `serverlessinsight.yml` configuration model, deploying your first app, and debugging it locally. You'll learn not just *how* but *why* each piece of configuration exists. For field-level values, see the [Configuration Reference](/en/reference).
+Use `si` to test an Alibaba Cloud Function Compute (FC) API locally, then deploy it to your cloud account. To try a complete example without a cloud account, install the CLI and jump to the [Tencent Cloud SCF order lookup](#tencent-scf-local).
 
 ## 1. Install the CLI
 
-Prerequisites: Node.js >= 22.12.
+Install Node.js 22.12 or later before you start.
 
 ```bash
 npm install -g @geek-fun/serverlessinsight
 si --version
 ```
 
-`si` is the single entry point: validate, deploy, destroy, and local debugging all go through it.
+Use `si` to validate your configuration, debug functions locally, and deploy or remove cloud resources.
 
 ## 2. Create a project
 
 ```bash
-mkdir hello-world && cd hello-world
+mkdir -p hello-world/src && cd hello-world
 ```
 
-Recommended project structure:
+Keep the source files in `src/` and the ZIP archive in `artifacts/`.
 
 ```
 hello-world/
@@ -33,16 +33,11 @@ hello-world/
 └── serverlessinsight.yml   # resource config (the only required file)
 ```
 
-`serverlessinsight.yml` is everything to ServerlessInsight. It declaratively describes *which* cloud resources you want, and `si deploy` turns that declaration into real infrastructure. The traditional route of clicking through consoles to create functions, gateways, and databases becomes sections of YAML in one file.
+List the functions, gateways and databases your application needs in `serverlessinsight.yml`. When you run `si deploy`, the CLI creates or updates those resources in your cloud account.
 
 ## 3. Understand the configuration model
 
-Before writing your first config, spend a minute on its skeleton. A `serverlessinsight.yml` has two parts:
-
-- **Global skeleton**: `version` (config format version), `provider` (which cloud and region), `app` / `service` (project and service identity used in all resource naming), `vars` / `stages` (variables and environments);
-- **Resource declarations**: `functions`, `events` (API gateway entry), and `databases` / `tables` / `buckets` (the data and storage layer).
-
-A minimal deployable config (Aliyun example):
+Create `serverlessinsight.yml` in the project root. Start with one Alibaba Cloud FC function. Set `version` to the configuration format version and use `provider` to select the cloud and region.
 
 ```yaml
 version: 0.1.0
@@ -61,17 +56,25 @@ functions:
       path: artifacts/hello-world-api.zip
 ```
 
-What each piece is saying:
+The CLI uses `app` and `service` as prefixes for resource names. It needs both values before it can resolve variables, so use literal strings with lowercase letters, digits and `-` only.
 
-- `provider` decides where every resource lands. Deployable providers today are `aliyun`, `tencent`, and `volcengine` (`huawei` and `aws` are not yet deployable; Huawei can currently only generate Terraform templates). Per-platform capability, region, and credential differences are covered in the [Configuration Reference](/en/reference).
-- `app` and `service` must be static strings (lowercase letters, digits, `-`) because they must be known before variable resolution, and they prefix every cloud resource name.
-- In `functions`, the key `hello_world_fn` is the **reference name**; later, `events` uses it in `backend` to point at this function. The inner `name` is the actual cloud function name. A function takes one of two shapes: `code` (code package) or `container` (image), never both.
-- The `code` triple is all required: `runtime` is the cloud execution environment (validated per provider: Aliyun's `nodejs18`, Volcengine's `node20/v1`), `handler` is the `file.exportedFunction` entry, `path` points at the build artifact in `artifacts/`.
-- Unspecified fields have sensible defaults: `memory` defaults to 128 MB, `timeout` to 3 seconds. Enough to start; adjust as you grow.
+Under `functions`, `hello_world_fn` is the key you use to refer to the function in this file. The cloud provider uses the value of `name`. Choose either a code package (`code`) or a container image (`container`).
+
+For a code package, fill in all three fields under `code`.
+
+- `runtime` identifies the execution environment. Providers use different identifiers, such as `nodejs18` on Alibaba Cloud and `node20/v1` on Volcengine.
+- `handler` specifies the entry point in `file.exportedFunction` format.
+- `path` points to the ZIP archive in `artifacts/`.
+
+The defaults for `memory` and `timeout` are 128 MB and 3 seconds.
+
+The CLI supports deployments to `aliyun`, `tencent` and `volcengine`. For `huawei`, it can only generate Terraform templates. It cannot deploy to `aws` yet. The [configuration reference](/en/reference) lists supported regions and credentials for each provider.
+
+You can add gateway routes under `events`, and data resources under `databases`, `tables` and `buckets`. Use `vars` and `stages` to share the configuration across environments.
 
 ### Give the function an HTTP entry
 
-The function above has no trigger yet. The quickest path is an API gateway that forwards `GET /api/*` to it:
+Append the following block to the file. Align `events` with `functions` so the API gateway can route `GET /api/*` to your function.
 
 ```yaml
 events:
@@ -81,16 +84,47 @@ events:
     triggers:
       - method: GET
         path: /api/*
-        backend: hello_world_fn   # the function's reference name, not its `name`
+        backend: ${functions.hello_world_fn}
 ```
 
-Each entry in `triggers` is a route: `method` accepts `GET` / `POST` / `PUT` / `DELETE` / `ANY`, `path` starts with `/` and supports the `*` wildcard, and `backend` holds the function's reference name. Multiple rules can target different functions, the standard shape for "a set of endpoints".
+The gateway matches requests by method and path. Reference the function in this file with `${functions.hello_world_fn}`. Using the key `hello_world_fn` alone causes a `bareBackendKey` error. Use a plain name only for a function that already exists in the cloud.
 
-> ⚠️ **Tencent Cloud does not support `events`.** Tencent functions expose HTTP via `triggers.http` on the function itself.
+> For Tencent Cloud SCF, ServerlessInsight uses [`triggers.http`](#tencent-scf-local) on the function. It does not support top-level `events` for this provider.
+
+### Test Alibaba Cloud FC and the API gateway locally {#aliyun-fc-local}
+
+Add a health check in `src/index.js` to verify that the gateway can reach your function.
+
+```js
+exports.handler = async () => ({
+  statusCode: 200,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ service: 'hello-world-api', status: 'ok' })
+})
+```
+
+Package the code and start the local server from the project root. On macOS and Linux, `zip -j` puts `index.js` at the root of the archive so the runtime can find `index.handler`. Rebuild the archive after editing the source.
+
+```bash
+mkdir -p artifacts
+zip -j artifacts/hello-world-api.zip src/index.js
+si validate --stage dev
+si local --stage dev
+```
+
+Call the local gateway from a second terminal.
+
+```bash
+curl -i 'http://127.0.0.1:4567/api/health'
+```
+
+HTTP 200 with `{"service":"hello-world-api","status":"ok"}` confirms that the local gateway matched the route and invoked the function. Press Ctrl+C in the first terminal to stop the server.
+
+To deploy just this API, skip to [cloud credentials](#_4-configure-cloud-credentials). The database, storage and environment snippets below are optional.
 
 ### Beyond functions: data and storage
 
-Real applications need a data layer. Declare it in the same file and the CLI creates it, network wiring included, during deploy:
+If your app needs MySQL and object storage, declare the resources in the same file.
 
 ```yaml
 databases:
@@ -113,11 +147,11 @@ buckets:
       class: STANDARD
 ```
 
-`cu.min/max` controls the elastic compute range: scale to 0 CU when idle (no compute cost), burst automatically under load. Full fields and enum values for every resource are in the [Configuration Reference](/en/reference).
+`cu.min` and `cu.max` set the lower and upper limits on database compute capacity. Full fields and enum values for every resource are in the [Configuration Reference](/en/reference).
 
 ### Variables and environments
 
-Everything so far is hard-coded. Extract it into variables and one file serves all environments:
+You can give a function more memory in production than in development. Set both values in one file and choose the environment at deployment time.
 
 ```yaml
 vars:
@@ -141,11 +175,11 @@ functions:
       STAGE: ${ctx.stage}           # built-in context: current stage name
 ```
 
-The three references have distinct jobs: `${vars.*}` is team-defined (overridable at deploy time with `-p`, the right place for secrets), `${stages.*}` reads the current environment's overrides, and `${ctx.stage}` is CLI-injected runtime context. Never commit secrets; inject them with `si deploy -p db_password=xxx`.
+Use `${stages.*}` to read a setting for the current stage. The CLI supplies the stage name as `${ctx.stage}`. Reference your own variables with `${vars.*}` and override them at deployment time with `-p`, as in `si deploy -p db_password=xxx`. Keep passwords out of the file.
 
 ## 4. Configure cloud credentials
 
-Credentials never live in the config; they are injected via environment variables. Pick your platform at the top of the page to see the matching variables (Aliyun is the default):
+Set cloud credentials through environment variables. The selector at the top of the page shows Alibaba Cloud by default. Select your provider to see which variables to set.
 
 ::: platform aliyun
 ```bash
@@ -175,34 +209,95 @@ export VOLCENGINE_ACCESS_KEY_SECRET="your-access-key-secret"
 Full variable aliases and session tokens are in the [Configuration Reference](/en/reference).
 :::
 
-> ⚠️ Use a RAM sub-user's AccessKey, not the root account; never commit keys to a repository.
+> On Alibaba Cloud, use a RAM user’s AccessKey. Avoid using root account credentials. Never commit keys to a repository.
 
 ## 5. Deploy
 
 ```bash
-# Validate: runtimes, enums, and required fields are all checked here
-si validate
+# Check the configuration for the dev stage
+si validate --stage dev
 
 # Preview changes: compares state and live resources, executes nothing
 si diff --stage dev
-
-# Package code into artifacts/ (or use your own build script)
 
 # Deploy: shows the plan first, then applies after confirmation
 si deploy --stage dev
 ```
 
-`si deploy` diffs against the state file to decide "what changes this time": creates missing resources, updates changed ones, and tears down removed ones. The first deploy provisions everything; every later one is incremental. Resources that already succeeded are kept after a partial failure — fix the issue and re-run to continue.
+The first time you run `si deploy`, the CLI creates the resources in your configuration. On subsequent runs, it compares the configuration with the state file and asks you to confirm which resources to create, update or delete. If a deployment fails partway through, the CLI keeps the resources it already created. Fix the error and retry.
 
 ## 6. Local debugging
 
-Deploying on every change is too slow. `si local` runs your functions in local processes, with your real handler code answering requests — no cloud credentials needed. All three deployable providers ship provider-native local simulation (Aliyun FC / Tencent SCF / Volcengine veFaaS event shapes):
+Run `si local --stage dev` from the project directory. The CLI watches files by default. If you use a source directory, save your changes to reload the handler. If you use a ZIP archive, rebuild it first. Add `--debug` to use IDE breakpoints. The [CLI reference](/en/cli.html) covers event formats for Alibaba Cloud FC, Tencent Cloud SCF and Volcengine veFaaS.
 
-```bash
-si local --stage dev
+### Test a Tencent Cloud SCF HTTP function locally {#tencent-scf-local}
+
+The order lookup reads the ID from `event.queryString` in a Tencent Cloud SCF function URL event. It returns HTTP 200 with the order status when it finds a match and HTTP 404 for an unknown ID. Run the handler locally with Node.js and `si`.
+
+In a new, empty directory, save the following configuration as `serverlessinsight.yml`. The public HTTP trigger lets you test anonymous requests. Run this example locally only. Deploying it would expose the endpoint to the internet.
+
+```yaml
+version: 0.1.0
+provider:
+  name: tencent
+  region: ap-guangzhou
+app: order-demo
+service: order-api
+functions:
+  orders:
+    name: order-status
+    code:
+      runtime: nodejs18
+      handler: index.handler
+      path: .
+    triggers:
+      http:
+        auth_type: public
 ```
 
-The local server listens on port `4567` (change with `SI_LOCALSTACK_SERVER_PORT`) and routes requests per your `events` rules; `functions.*.triggers.timer` schedules also fire locally per si-cron; `--watch` is on by default (`--no-watch` disables it) so saving code hot-reloads; `--debug` works with IDE breakpoints.
+Save the handler as `index.js` next to the YAML file. It has two sample orders, one paid and one shipped.
+
+```js
+const orders = { A1024: 'paid', A1025: 'shipped' }
+
+exports.handler = async (event) => {
+  const id = event.queryString?.id
+  const status = Object.hasOwn(orders, id) ? orders[id] : null
+  return {
+    statusCode: status ? 200 : 404,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, status })
+  }
+}
+```
+
+Use the CLI from step 1 to validate the configuration and start the server in that directory.
+
+```bash
+si validate --stage local
+si local --stage local
+```
+
+In a second terminal, look up a paid order and then try an unknown order ID. Change the ID in the first request to `A1025` to look up the shipped order.
+
+```bash
+curl -i 'http://127.0.0.1:4567/si_functions/orders/status?id=A1024'
+curl -i 'http://127.0.0.1:4567/si_functions/orders/status?id=A9999'
+```
+
+We checked all three responses locally with ServerlessInsight CLI 0.9.11 and Node.js 24.19.0.
+
+| Order | HTTP | Response body |
+| --- | --- | --- |
+| `A1024` | 200 | `{"id":"A1024","status":"paid"}` |
+| `A1025` | 200 | `{"id":"A1025","status":"shipped"}` |
+| `A9999` | 404 | `{"id":"A9999","status":null}` |
+
+If every request returns 404, check the path. The local server looks up functions by their YAML key. Using the cloud function name `order-status` in place of `orders` gives you a 404 even for a valid order.
+
+If port 4567 is busy, run `SI_LOCALSTACK_SERVER_PORT=4568 si local --stage local` and change the port in the request URLs to 4568.
+
+Press Ctrl+C to stop the server. If you only ran the local examples, skip the cleanup step.
 
 ## 7. Clean up
 
@@ -210,10 +305,10 @@ The local server listens on port `4567` (change with `SI_LOCALSTACK_SERVER_PORT`
 si destroy --stage dev
 ```
 
-Destroy tears down resources one by one from the state file. Non-empty buckets fail teardown; that's protection against accidental deletion, once confirmed, temporarily set `security.force_delete: true`.
+The CLI deletes resources one at a time using the state file. It refuses to delete a bucket that still contains files. Set `security.force_delete: true` temporarily only if you intend to delete everything in that bucket.
 
 ## Next Steps
 
-- [Configuration Reference](/en/reference) — every resource, field, and valid value
-- [CLI Reference](/en/cli) — all commands and options
+- Look up resource fields and valid values in the [configuration reference](/en/reference).
+- Check commands and flags in the [CLI reference](/en/cli).
 - [Case Studies](/en/case-study) — real-world examples

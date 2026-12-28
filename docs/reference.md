@@ -6,15 +6,15 @@ description: "查阅 serverlessinsight.yml 的供应商、变量、环境与资�
 
 # 配置手册
 
-ServerlessInsight 的全部能力都通过一份 `serverlessinsight.yml` 表达。这份配置既是给 `si` CLI 读的部署蓝图，也是团队评审基础设施变更的依据：你声明"要什么"，CLI 负责把它落到目标云上，并在后续部署中对比差异、只改动变化的部分。
+在 `serverlessinsight.yml` 中用 [`provider`](#provider) 指定阿里云、腾讯云或火山引擎，再按云厂商选择运行时和触发器。
 
-本文按配置文件的层级自上而下展开：先讲全局骨架（版本、供应商、变量、环境），再逐个讲五类云资源（functions、events、databases、tables、buckets）。每个资源都回答三个问题：它是什么、什么时候用、每个字段怎么填。
+阿里云函数计算 FC 可以通过 [API 网关](#events) 把不同路径的请求转发给对应函数。腾讯云 SCF 的 HTTP 入口配置在函数的 `triggers.http` 下。试试[本地订单查询示例](/getting-started.html#tencent-scf-local)，无需云凭证就能测试这个入口。
 
-> 字段级的取值速查推荐用浏览器侧边栏的本页大纲导航；`si validate` 会在部署前校验下述所有约束。
+用 `si validate --stage dev` 校验下面的配置，部署前再用 [`si diff`](/cli.html) 查看资源变更。
 
 ## 快速示例
 
-下面这份配置覆盖了大多数真实场景会用到的能力：一个 HTTP 接口函数、一个 API 网关入口、一个按量付费的 MySQL。先看整体形状，后文逐段拆解：
+这份阿里云配置定义了一个处理 HTTP 请求的函数、一个 API 网关和一个按量付费的 MySQL 数据库。
 
 ```yaml
 version: 0.1.0
@@ -56,7 +56,7 @@ events:
     triggers:
       - method: GET
         path: /api/*
-        backend: api_function
+        backend: ${functions.api_function}
 
 databases:
   main_db:
@@ -72,7 +72,9 @@ databases:
         password: "${vars.db_password}"
 ```
 
-这份文件里每一段的分工：`provider` 决定部署到哪朵云的哪个地域；`vars` 和 `stages` 负责把"随环境变化的值"从资源定义里抽出去；`functions` + `events` 组合成"函数 + HTTP 入口"的经典服务端形态；`databases` 声明函数依赖的数据层。`app` 与 `service` 贯穿所有云资源命名，是整个栈的身份证。
+部署时，`provider` 指定云厂商和地域，`app` 和 `service` 用作资源名的前缀。`vars` 和 `stages` 让同一份配置能在不同环境中使用不同的参数。
+
+要看请求如何到达函数，先查 `events` 中的网关路由，再按后端引用找到 `functions` 中的函数。`databases` 定义了应用要用的数据库。
 
 ## 核心配置
 
@@ -269,7 +271,9 @@ backend:
 
 ### functions
 
-函数是 ServerlessInsight 的核心资源。配置里的键名（如 `hello_world_fn`）是**引用名**，`events.triggers.backend` 等字段用它来指向函数；键内部的 `name` 才是云上的实际函数名，必填。函数名长度按供应商限制：阿里云 ≤ 64 字符、腾讯云 ≤ 60 字符（整体为 `${vars.*}` 模板引用时豁免），超出会在 `validate` 阶段报错。
+配置文件用键名标识函数。比如，网关路由用 `${functions.hello_world_fn}` 引用键名为 `hello_world_fn` 的函数。必填字段 `name` 指定云上的函数名。
+
+阿里云函数名最长 64 个字符，腾讯云最长 60 个字符。超出限制时，`validate` 会报错。如果名称完全由 `${vars.*}` 引用提供，校验时会跳过长度检查。
 
 函数有两种部署形态，二选一：**代码包**（`code`）或**容器镜像**（`container`）。绝大多数业务用 `code`；依赖自定义运行时、原生库或需要长启动进程的场景用 `container`。
 
@@ -526,9 +530,9 @@ storage:
 
 ### events
 
-事件资源当前只支持一种形态：**API 网关**（`type: API_GATEWAY`）。它解决的是"多个函数、多条路由"的流量入口问题：网关按路径和方法把请求分发给不同函数，还可以统一挂域名和证书。
+目前 `events` 只支持 API 网关（`type: API_GATEWAY`）。网关按请求方法和路径把请求分发到不同函数，多个接口可以共用一个域名和一张证书。
 
-与 `functions.triggers.http` 的取舍：单个函数、路径固定的简单 HTTP 服务用函数级触发器更省事；一组接口、需要路由与统一域名的服务用 `events`。
+如果只有一个函数，且请求路径固定，使用 `functions.triggers.http` 即可。需要为多个接口配置路由和共用域名时，使用 `events`。
 
 ```yaml
 events:
@@ -538,7 +542,7 @@ events:
     triggers:
       - method: GET
         path: /api/*
-        backend: hello_world_fn
+        backend: ${functions.hello_world_fn}
     domain:
       domain_name: api.example.com
       certificate_id: 12345678-xxxx-xxxx-xxxx-xxxxxxxxxxxx
@@ -555,7 +559,7 @@ events:
 | `domain` | object | ❌ | 自定义域名与证书 |
 
 ::: platform tencent
-> ⚠️ **腾讯云不支持 `events`（API 网关资源）**。函数的 HTTP 入口请通过 `functions.triggers.http` 暴露，系统会创建 SCF 函数 URL 触发器，而非独立网关。
+> ServerlessInsight 在腾讯云上不支持顶层 `events`。用 `functions.triggers.http` 为 SCF 函数创建 URL 触发器，无需独立网关。
 :::
 
 ::: platform volcengine
@@ -568,16 +572,16 @@ events:
 triggers:
   - method: GET
     path: /api/*
-    backend: hello_world_fn
+    backend: ${functions.hello_world_fn}
 ```
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | `method` | string | ✅ | `GET` / `POST` / `PUT` / `DELETE` / `ANY` |
 | `path` | string | ✅ | 路径，必须以 `/` 开头，支持 `*` 通配 |
-| `backend` | string | ✅ | 目标函数的**引用名**（`functions` 下的键名，不是 `name`）；也接受显式模板形式 `${functions.<引用名>}`，`validate` 会校验其指向存在 |
+| `backend` | string | ✅ | 引用本文件的函数时写 `${functions.hello_world_fn}`。直接填写字符串时，CLI 将它视为云上已部署的函数名。 |
 
-同 event 内 `method+path` 重复、生成的 apiName 重复、指向不存在的函数都会在 `validate` 语义校验中报错。
+如果 `si validate` 报 `bareBackendKey`，把单独的键名改成 `${functions.hello_world_fn}` 这样的引用。校验还会检查路由是否重复、引用的函数是否存在。
 
 > 旧版的 `type: HTTP`、`type: Timer`、`type: sqs` 等事件类型已从 schema 中移除，`validate` 会直接报错。定时与消息类触发能力请关注供应商能力矩阵。
 
@@ -906,7 +910,7 @@ functions:
 
 ## 本地开发
 
-`si local` 把定义的函数拉到本地进程里跑，用真实的 handler 代码和本地 HTTP 服务模拟云上行为，改代码不用反复部署，也**不需要任何云凭证**。三个可部署平台的本地模拟均为供应商原生（阿里云 FC 事件 / 腾讯云 SCF 函数 URL 事件 / 火山引擎 veFaaS 事件），华为云等其余供应商仅提供通用调用通道：
+`si local` 在本机运行你的函数代码，通过本地 HTTP 服务模拟云端请求，调试时无需部署或提供云凭证。它能模拟阿里云 FC 事件、腾讯云 SCF 函数 URL 事件和火山引擎 veFaaS 事件。华为云等其他平台只能使用通用调用方式。
 
 ```bash
 si local --stage dev
@@ -915,20 +919,16 @@ si local --stage dev
 - 本地服务监听 `4567` 端口（`SI_LOCALSTACK_SERVER_PORT` 可改），按 `events` 的路由规则转发请求
 - `/si_events/<event键>/<路径>` 按网关事件路由；`/si_functions/<函数键>/<路径>` 直接调用函数
 - `functions.*.triggers.timer` 会在本地按调度触发（si-cron 按 UTC 墙钟，`@every` 自服务启动起算），事件形状与云上一致
-- `--watch` 默认开启（`--no-watch` 关闭），保存代码即热重载
+- 默认监听文件变化。使用源码目录时，保存后自动重载。使用 ZIP 时，需要重新打包。
 - `--debug` 开启调试模式，可配合 IDE 断点
 
 ## 最佳实践
 
-**环境隔离用 stages，不要复制文件**。dev 与 prod 只差参数时，一份配置 + `${stages.*}` 是最小维护成本；差异大到结构不同时再考虑拆文件。
-
-**敏感值走变量注入**。`vars` 只放非敏感默认值，密码类用 `-p key=value` 在部署命令里传入，或接入 CI 的密钥管理。
-
-**函数命名带环境**。资源名里拼 `${ctx.stage}`（如 `user-api-${ctx.stage}`），多套环境并存时一眼可辨，也避免命名冲突。
-
-**销毁有保护**。桶默认不允许非空删除（`force_delete: false`），这是防线不是麻烦，真正需要强制清理的临时资源才显式打开。
-
-**部署前先 validate**。`si validate` 会按供应商校验运行时、枚举与必填字段，把错误拦在创建云资源之前，比部署失败再回滚便宜得多。
+- 如果开发环境和生产环境只有参数不同，用 `${stages.*}` 共用一份配置。资源结构不同时再拆分文件。
+- `vars` 只存放非敏感的默认值。部署时通过 `-p key=value` 提供密码，或从 CI 的密钥管理服务读取。
+- 在资源名中加入 `${ctx.stage}`，例如 `user-api-${ctx.stage}`，方便区分环境，避免命名冲突。
+- 保留存储桶的默认设置 `force_delete: false`，防止误删文件。只有确认临时桶里的文件都可以丢弃时才开启强制删除。
+- 部署前运行 `si validate`，按云厂商的规则检查运行时、枚举值和必填字段。
 
 ## 常见问题
 

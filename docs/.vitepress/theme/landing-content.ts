@@ -26,7 +26,7 @@ export const EN = {
   title: 'Full-Stack Serverless Development Platform',
   titleLines: ['Full-Stack', 'Serverless', 'Development', 'Platform'],
   subtitle:
-    'One-stop management for the development, deployment and operations of cross-cloud serverless applications.',
+    'Define cloud functions and APIs in YAML. Test them locally and review what will change in your cloud account before you deploy.',
   start: 'Start for Free',
   docs: 'Read the docs',
   trust: 'Apache-2.0',
@@ -86,7 +86,7 @@ export const ZH: typeof EN = {
   eyebrow: '开源 · 多云',
   title: '全栈 Serverless 应用开发平台',
   titleLines: ['全栈', 'Serverless', '应用开发平台'],
-  subtitle: '一站式管理跨云 Serverless 应用的开发、部署与运维。',
+  subtitle: '用 YAML 定义云函数和 API，在本地调试。部署到自己的云账号前，先看看哪些资源会变动。',
   start: '免费开始',
   docs: '阅读文档',
   trust: 'Apache-2.0',

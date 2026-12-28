@@ -6,15 +6,15 @@ description: "Reference for serverlessinsight.yml: providers, variables, stages,
 
 # Configuration Reference
 
-Everything ServerlessInsight does is expressed through a single `serverlessinsight.yml`. The file is both a deployment blueprint the `si` CLI executes and a reviewable record of your infrastructure: you declare *what* you need, the CLI provisions it on the target cloud, and on subsequent deploys it diffs against the last state and only changes what actually changed.
+Use `serverlessinsight.yml` to declare resources for Alibaba Cloud, Tencent Cloud or Volcengine. Start with [provider settings](#provider) and check the runtime and trigger options for your cloud.
 
-This reference walks the file top-down: first the global skeleton (version, provider, variables, stages), then each of the five resource kinds: `functions`, `events`, `databases`, `tables`, `buckets`. For every resource we answer three questions: what it is, when to use it, and how each field is filled.
+For an HTTP endpoint on Alibaba Cloud FC, you can route requests through [an API gateway](#events). For Tencent Cloud SCF, put `triggers.http` on the function itself. [Test an SCF endpoint locally](/en/getting-started.html#tencent-scf-local) before setting up cloud credentials.
 
-> Use the on-page outline in the browser sidebar for quick field lookups; `si validate` checks every constraint below before anything is deployed.
+Run `si validate --stage dev` to check the configuration below. Use [`si diff`](/en/cli.html) to preview changes before deploying.
 
 ## Quick Example
 
-This configuration covers what most real projects need: one HTTP function, an API gateway entry, and a pay-per-use MySQL. Read it for the overall shape; each block is explained below:
+This Alibaba Cloud example defines a function that handles HTTP requests, an API gateway and a pay-as-you-go MySQL database.
 
 ```yaml
 version: 0.1.0
@@ -56,7 +56,7 @@ events:
     triggers:
       - method: GET
         path: /api/*
-        backend: api_function
+        backend: ${functions.api_function}
 
 databases:
   main_db:
@@ -72,7 +72,9 @@ databases:
         password: "${vars.db_password}"
 ```
 
-Division of labor in this file: `provider` decides which cloud and region everything lands in; `vars` and `stages` pull environment-specific values out of resource definitions; `functions` + `events` form the classic "function + HTTP entry" server shape; `databases` declares the data layer the functions depend on. `app` and `service` prefix every cloud resource name; they identify the whole stack.
+At deployment time, `provider` selects the cloud and region. The CLI uses `app` and `service` as prefixes for resource names. Set environment-specific values in `vars` and `stages`.
+
+To trace a request, find the gateway route under `events` and follow its backend reference to the handler under `functions`. The `databases` section defines the database the application uses.
 
 ## Core Configuration
 
@@ -269,7 +271,9 @@ backend:
 
 ### functions
 
-Functions are the core resource. The config key (e.g. `hello_world_fn`) is the **reference name**; fields like `events.triggers.backend` point at functions by it. The inner `name` is the actual cloud function name and is required. Function-name length limits are provider-specific: Aliyun ≤ 64 chars, Tencent ≤ 60 chars (whole-value `${vars.*}` template references are exempt); violations fail at `validate`.
+A gateway route uses `${functions.hello_world_fn}` to refer to the function with the key `hello_world_fn`. The required `name` field sets the function name in the cloud.
+
+Alibaba Cloud allows up to 64 characters in a function name and Tencent Cloud allows up to 60. The `validate` command rejects longer names. It skips the length check when a `${vars.*}` reference supplies the entire name.
 
 A function has one of two deployment shapes, mutually exclusive: a **code package** (`code`) or a **container image** (`container`). Most business logic uses `code`; custom runtimes, native libraries, or long-running processes call for `container`.
 
@@ -524,9 +528,9 @@ storage:
 
 ### events
 
-The events resource currently has exactly one shape: an **API gateway** (`type: API_GATEWAY`). It solves the "many functions, many routes" traffic-entry problem: the gateway dispatches requests to different functions by path and method, and carries a shared domain and certificate.
+The only supported resource under `events` is an API gateway (`type: API_GATEWAY`). It routes requests by path and method. Several endpoints can share a domain and certificate.
 
-Choosing between `functions.triggers.http` and `events`: a single function with a fixed path is simpler with a function-level trigger; a set of endpoints needing routing and one shared domain belongs in `events`.
+For a single function with a fixed path, use `functions.triggers.http`. Use `events` for multiple routes under one domain.
 
 ```yaml
 events:
@@ -536,7 +540,7 @@ events:
     triggers:
       - method: GET
         path: /api/*
-        backend: hello_world_fn
+        backend: ${functions.hello_world_fn}
     domain:
       domain_name: api.example.com
       certificate_id: 12345678-xxxx-xxxx-xxxx-xxxxxxxxxxxx
@@ -553,7 +557,7 @@ events:
 | `domain` | object | ❌ | custom domain and certificate |
 
 ::: platform tencent
-> ⚠️ **Tencent Cloud does not support `events` (API gateway resources).** Expose function HTTP entries via `functions.triggers.http`; the system creates an SCF function URL trigger rather than a standalone gateway.
+> ServerlessInsight does not support top-level `events` on Tencent Cloud. Use `functions.triggers.http` to create an SCF function URL trigger without a separate gateway.
 :::
 
 ::: platform volcengine
@@ -566,16 +570,16 @@ Custom domains are limited to the API gateway scenario (veFaaS functions do not 
 triggers:
   - method: GET
     path: /api/*
-    backend: hello_world_fn
+    backend: ${functions.hello_world_fn}
 ```
 
 | Field | Type | Required | Description |
 |------|------|------|------|
 | `method` | string | ✅ | `GET` / `POST` / `PUT` / `DELETE` / `ANY` |
 | `path` | string | ✅ | must start with `/`; `*` wildcard supported |
-| `backend` | string | ✅ | target function's **reference name** (the key under `functions`, not its `name`); the explicit template form `${functions.<ref>}` is also accepted and checked by `validate` |
+| `backend` | string | ✅ | Use `${functions.hello_world_fn}` for a function in this file. A plain string names a function already deployed in the cloud. |
 
-Duplicate `method+path` within one event, duplicate generated apiNames, and backends pointing at non-existent functions all fail semantic validation at `validate`.
+If `si validate` reports `bareBackendKey`, replace the bare key with a reference such as `${functions.hello_world_fn}`. Validation also catches duplicate routes and missing function references.
 
 > Legacy event types (`type: HTTP`, `type: Timer`, `type: sqs`) have been removed from the schema and fail `validate`. Timer scheduling lives under `functions.triggers.timer` (see above); messaging triggers are not yet supported.
 
@@ -904,7 +908,7 @@ functions:
 
 ## Local Development
 
-`si local` runs the defined functions in local processes, using your real handler code behind a local HTTP server that simulates cloud behavior, so you can iterate without redeploying — with **no cloud credentials at all**. All three deployable providers ship provider-native local simulation (Aliyun FC events / Tencent SCF function-URL events / Volcengine veFaaS events); other providers such as Huawei only get the generic invocation harness:
+`si local` runs your handlers behind a local HTTP server. You can test changes without deploying or supplying cloud credentials. The server simulates Alibaba Cloud FC events, Tencent Cloud SCF function URL events and Volcengine veFaaS events. Other providers, including Huawei Cloud, use the generic invocation interface.
 
 ```bash
 si local --stage dev
@@ -913,20 +917,16 @@ si local --stage dev
 - Local server listens on port `4567` (change with `SI_LOCALSTACK_SERVER_PORT`), routing requests per your `events` rules
 - `/si_events/<event-key>/<path>` routes a gateway event; `/si_functions/<function-key>/<path>` invokes a function directly
 - `functions.*.triggers.timer` schedules fire locally too (si-cron against UTC wall-clock, `@every` counted from server start), with the same event shapes as the cloud
-- `--watch` is on by default (`--no-watch` disables it); saving code hot-reloads
+- File watching is on by default. Save the handler to reload it when using a source directory. If you use a ZIP archive, rebuild it after editing the code.
 - `--debug` enables debug mode and IDE breakpoints
 
 ## Best Practices
 
-**Isolate environments with stages, not file copies.** When dev and prod differ only in parameters, one config + `${stages.*}` is the cheapest thing to maintain; split files only when the structure itself diverges.
-
-**Inject secrets, don't commit them.** Keep non-sensitive defaults in `vars`; pass passwords with `-p key=value` at deploy time or wire them from your CI's secret manager.
-
-**Put the environment in function names.** Suffix resource names with `${ctx.stage}` (e.g. `user-api-${ctx.stage}`) so parallel environments are instantly identifiable and never collide.
-
-**Let destroy fail loudly.** Buckets refuse to delete while non-empty (`force_delete: false`); that guard is protection, not friction. Enable it only for genuinely disposable scratch resources.
-
-**Validate before deploying.** `si validate` checks runtimes, enums, and required fields per provider; catching errors before any cloud resource is created is always cheaper than rolling back a failed deploy.
+- Share one configuration with `${stages.*}` when only parameter values differ between development and production. Use separate files when the resource structure differs.
+- Store only non-sensitive defaults in `vars`. Supply passwords at deployment time with `-p key=value` or read them from your CI secret manager.
+- Include `${ctx.stage}` in resource names, as in `user-api-${ctx.stage}`, to distinguish environments and avoid naming conflicts.
+- Keep `force_delete: false` to protect files in a bucket. Only enable forced deletion for a temporary bucket when you can discard all its contents.
+- Run `si validate` before deploying to check runtimes, allowed values and required fields against your provider’s rules.
 
 ## FAQ
 
